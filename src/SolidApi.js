@@ -501,6 +501,25 @@ class SolidAPI {
   }
 
   /**
+   * Checks that a meta file exists and the server allows writing it.
+   * Servers that manage meta files themselves (e.g. CSS) do not, so there is nothing to copy.
+   * @param {string} [url]
+   * @returns {Promise<boolean>}
+   * @private
+   */
+  async _metaFileWritable (url) {
+    if (typeof url !== 'string') {
+      return false
+    }
+    try {
+      return allows(await this.head(url), 'PUT')
+    } catch (err) {
+      assertResponseStatus(404)(err)
+      return false
+    }
+  }
+
+  /**
    * Copy a meta file
    * @param {string} oldTargetFile
    * @param {string} newTargetFile
@@ -511,7 +530,7 @@ class SolidAPI {
     // TODO: Default options?
     const { meta: metaFrom } = await this.getItemLinks(oldTargetFile)
     const { meta: metaTo } = await this.getItemLinks(newTargetFile)
-    if (!(await this._linkUrlsDefined(metaFrom, metaTo))) {
+    if (!(await this._metaFileWritable(metaFrom)) || !(await this._linkUrlsDefined(metaFrom, metaTo))) {
       return undefined
     }
     return this.copyFile(metaFrom, metaTo, { withAcl: options.withAcl, withMeta: false })
@@ -711,7 +730,7 @@ class SolidAPI {
         meta: metaTo
       } = await this._getItemLinks(putResponse).catch(() => {})
 
-      if (options.withMeta && await this._linkUrlsDefined(metaFrom, metaTo)) {
+      if (options.withMeta && await this._metaFileWritable(metaFrom) && await this._linkUrlsDefined(metaFrom, metaTo)) {
         responses.push(await this._copyMetaFileForItem(metaFrom, metaTo, options)
           .catch(assertResponseStatus(404)))
       }
@@ -837,7 +856,7 @@ class SolidAPI {
    */
   async _deleteItemWithLinks (itemUrl) {
     const links = await this.getItemLinks(itemUrl, { links: LINKS.INCLUDE })
-    if (links.meta) {
+    if (links.meta && allows(await this.head(links.meta), 'DELETE')) {
       await this._deleteItemWithLinks(links.meta)
     }
     if (links.acl) {
@@ -886,7 +905,9 @@ class SolidAPI {
     const links = await this._getItemLinks(response, { links: LINKS.INCLUDE })
     if (links.meta) {
       const metaHeadResponse = await this.head(links.meta)
-      await this._removeItemWithLinks(metaHeadResponse)
+      if (allows(metaHeadResponse, 'DELETE')) {
+        await this._removeItemWithLinks(metaHeadResponse)
+      }
     }
     if (links.acl) {
       await this.delete(links.acl)
@@ -1108,6 +1129,20 @@ function catchError (callback) {
     if (!callback(err)) { throw toFetchError(err) }
     return err
   }
+}
+
+/**
+ * Check if the server allows a method on an item, from its Allow header.
+ * Servers that manage a meta file themselves (e.g. CSS) delete it along with
+ * its item and do not allow writing or deleting it directly.
+ * @param {Response} response response of the HEAD/GET call
+ * @param {string} method HTTP method in upper case
+ * @returns {boolean} true unless an Allow header leaves out the method
+ * @private
+ */
+function allows (response, method) {
+  const allow = response.headers.get('allow')
+  return !allow || allow.split(',').some(allowed => allowed.trim().toUpperCase() === method)
 }
 
 /**
