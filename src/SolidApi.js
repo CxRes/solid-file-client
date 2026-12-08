@@ -1133,7 +1133,9 @@ function _checkInputs (op, from, to) {
   if (from === to) {
     throw toFetchError(new Error(`${prefix} cannot ${op} source to itself. Found:${suffix}`))
   }
-  if (to.startsWith(from)) {
+  // Inside the source is the source path followed by a slash or nothing
+  const source = from.replace(/\/$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  if (new RegExp(`^${source}(/|$)`).test(to)) {
     throw toFetchError(new Error(`${prefix} cannot ${op} source inside itself. Found:${suffix}`))
   }
 }
