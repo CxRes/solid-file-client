@@ -377,7 +377,8 @@ class SolidAPI {
       links: LINKS.EXCLUDE,
       ...options
     }
-    const folderRes = await this.get(url, { headers: { Accept: 'text/turtle' } })
+    // A redirect means the url is not a folder, so it is not followed and the request fails
+    const folderRes = await this.get(url, { headers: { Accept: 'text/turtle' }, redirect: 'manual' })
     const parsedFolder = await parseFolderResponse(folderRes, url)
 
     if (options.links === LINKS.INCLUDE_POSSIBLE || options.links === LINKS.INCLUDE) {
