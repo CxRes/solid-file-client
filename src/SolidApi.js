@@ -290,6 +290,7 @@ class SolidAPI {
       ...({ createPath: true, merge: MERGE.KEEP_TARGET }),
       ...options
     }
+    url = url.endsWith('/') ? url : `${url}/`
 
     try {
       // Test if item exists
@@ -302,7 +303,11 @@ class SolidAPI {
       assertResponseStatus(404)(err)
     }
 
-    return this.postItem(url, '', 'text/turtle', LINK.CONTAINER, options)
+    // PUT gives the folder the name in its url, where a POST Slug is only a suggestion
+    return this.put(url, {
+      headers: { link: LINK.CONTAINER, 'Content-Type': 'text/turtle' },
+      body: ''
+    })
   }
 
   /**
