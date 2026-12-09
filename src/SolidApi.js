@@ -859,7 +859,7 @@ class SolidAPI {
     if (links.meta && allows(await this.head(links.meta), 'DELETE')) {
       await this._deleteItemWithLinks(links.meta)
     }
-    if (links.acl) {
+    if (links.acl && sameOrigin(links.acl, itemUrl)) {
       await this.delete(links.acl)
     }
 
@@ -909,7 +909,7 @@ class SolidAPI {
         await this._removeItemWithLinks(metaHeadResponse)
       }
     }
-    if (links.acl) {
+    if (links.acl && sameOrigin(links.acl, response.url)) {
       await this.delete(links.acl)
     }
 
@@ -1143,6 +1143,19 @@ function catchError (callback) {
 function allows (response, method) {
   const allow = response.headers.get('allow')
   return !allow || allow.split(',').some(allowed => allowed.trim().toUpperCase() === method)
+}
+
+/**
+ * Check if two urls are on the same server.
+ * An acl on another server (e.g. an ESS access control resource) is managed by
+ * that server and deleted along with its item.
+ * @param {string} url
+ * @param {string} otherUrl
+ * @returns {boolean}
+ * @private
+ */
+function sameOrigin (url, otherUrl) {
+  return new URL(url).origin === new URL(otherUrl).origin
 }
 
 /**
